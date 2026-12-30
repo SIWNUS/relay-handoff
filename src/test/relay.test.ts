@@ -11,7 +11,7 @@ import { startSession } from "../limits.js";
 import { loadRelay, parseReport, Relay, setRelay } from "../relay.js";
 import { Store } from "../store.js";
 
-const ALL = ["research=codex/gpt-a", "planning=claude/opus", "implementation=codex/gpt-a", "testing=claude/sonnet", "review=claude/opus"];
+const ALL = ["research=codex/gpt-a", "planning=claude/opus", "implementation=codex/gpt-a", "testing=claude/sonnet", "review=claude/opus", "codex=plan", "claude=plan"];
 const list = (app: string) => (app === "codex" ? ["gpt-a"] : ["opus", "sonnet"]);
 const project = () => {
   const dir = mkdtempSync(path.join(tmpdir(), "relay test "));
@@ -27,7 +27,7 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2), prompt = readFileSync(0, "utf8");
 const app = args[0] === "exec" ? "codex" : "claude";
 const role = /You are the (\\w+) worker/.exec(prompt)[1];
-appendFileSync(process.env.FAKE_LOG, JSON.stringify({ app, role, args, prompt, key: process.env.OPENAI_API_KEY ?? null }) + "\\n");
+appendFileSync(process.env.FAKE_LOG, JSON.stringify({ app, role, args, prompt, key: process.env.CODEX_API_KEY ?? process.env.OPENAI_API_KEY ?? null, claudeKey: process.env.ANTHROPIC_API_KEY ?? null }) + "\\n");
 if (prompt.includes("HANG")) await new Promise((r) => setTimeout(r, 60000));
 if (prompt.includes("SLOW")) await new Promise((r) => setTimeout(r, 400));
 if (role === "implementation") writeFileSync("a.js", "new\\n");
@@ -110,7 +110,26 @@ test("read-only roles get no way to write; prompts never go on the command line"
   assert.equal(tools("read"), "Read,Grep,Glob");
   assert.equal(tools("test"), "Read,Grep,Glob,Bash");
   assert.match(tools("edit"), /Edit,Write/);
-  assert.equal(childEnv({ ANTHROPIC_API_KEY: "x", PATH: "p" }).ANTHROPIC_API_KEY, undefined);
+  assert.equal(childEnv("claude", "plan", { ANTHROPIC_API_KEY: "x", PATH: "p" }).ANTHROPIC_API_KEY, undefined);
+});
+
+test("API key: chosen explicitly, own key only, never saved, no silent fallback", async () => {
+  const dir = project(), relay = new Relay(new Store(dir));
+  assert.throws(() => setRelay(dir, ["on", ...ALL.slice(0, 5)], list), /how each app is paid for[\s\S]*codex=plan or codex=key/);
+  setRelay(dir, ["on", ...ALL, "codex=key", "claude=key"], list);
+  const saved = [process.env.ANTHROPIC_API_KEY, process.env.OPENAI_API_KEY];
+  delete process.env.ANTHROPIC_API_KEY; delete process.env.OPENAI_API_KEY;
+  try {
+    assert.throws(() => relay.run("research", "t", "i"), /CODEX_API_KEY or OPENAI_API_KEY is not set/);
+    process.env.OPENAI_API_KEY = "sk-open"; process.env.ANTHROPIC_API_KEY = "sk-anth";
+    for (const role of ["research", "planning"] as const) await relay.wait(relay.run(role, "t", "i").id);
+  } finally {
+    for (const [i, k] of ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"].entries()) { delete process.env[k]; if (saved[i]) process.env[k] = saved[i]; }
+  }
+  const [codex, claude] = calls().slice(-2);
+  assert.deepEqual([codex.key, codex.claudeKey], ["sk-open", null]);
+  assert.deepEqual([claude.key, claude.claudeKey], [null, "sk-anth"]);
+  assert.doesNotMatch(readFileSync(path.join(dir, ".handoff", "relay.json"), "utf8"), /sk-/);
 });
 
 test("messy worker output", () => {

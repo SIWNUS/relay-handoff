@@ -30,14 +30,21 @@ Work in the app you like and let relay run parts of a task in the other one. For
 
 ```
 relay-handoff relay
-relay-handoff relay on research=claude/sonnet planning=claude/opus implementation=codex/<model> testing=codex/<model> review=claude/opus
+relay-handoff relay on research=claude/sonnet planning=claude/opus implementation=codex/<model> testing=codex/<model> review=claude/opus claude=plan codex=plan
 ```
 
 4. Start a new session there. `relay-handoff relay off` turns it off again. The shared memory (`save_handoff`, `find_handoff`) works either way.
 
 To try it from this branch: `npm install && npm run build`, then use `node <this folder>/dist/cli.js` in place of `relay-handoff`.
 
-**How it runs:** relay starts your own installed `claude` or `codex` program in the background. It never sees or stores a login. It removes `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `CODEX_API_KEY` from those runs, so they use your plan and count toward its limits. Settings are in `.handoff/relay.json`.
+**How it runs:** relay starts your own installed `claude` or `codex` program in the background. It never sees or stores a login. Settings are in `.handoff/relay.json`.
+
+**Plan or API key:** you choose for each app, and can change it any time, for example `relay-handoff relay claude=key`.
+
+- `plan` uses the account that app is signed in to. API keys in your environment are ignored, so they are never billed by surprise.
+- `key` uses `ANTHROPIC_API_KEY` for Claude Code, and `CODEX_API_KEY` or `OPENAI_API_KEY` for Codex. You pay per use. Relay reads the key from your environment and never saves it. If the key is missing, the run stops instead of using your plan.
+
+Codex passes only a few environment variables to MCP servers. To use `claude=key` while working in Codex, name the variable (not the key itself) under `[mcp_servers.handoff]` in `~/.codex/config.toml`: `env_vars = ["ANTHROPIC_API_KEY"]`.
 
 **What a background role may do**
 
@@ -49,7 +56,7 @@ To try it from this branch: `npm install && npm run build`, then use `node <this
 
 Nobody is there to answer a prompt, so anything that would ask is refused. `run_implementation` is a separate tool marked as making changes, so the app you work in can ask you first. In Claude Code the gates always ask if you ran `init`. Test commands run your project's own code, and Codex's workspace sandbox can also write to the temp folder.
 
-**Before you rely on it:** check each provider's terms for automated use of your plan. Anthropic [doesn't let other developers](https://code.claude.com/docs/en/legal-and-compliance) offer Claude login or route requests through users' plans, and doesn't say whether starting your own signed-in Claude Code this way is fine.
+**Before you rely on it:** check each provider's terms for automated use of your plan. API keys are the route they recommend for tools like this. Anthropic [doesn't let other developers](https://code.claude.com/docs/en/legal-and-compliance) offer Claude login or route requests through users' plans, and doesn't say whether starting your own signed-in Claude Code this way is fine.
 
 ## Commands
 
@@ -61,7 +68,7 @@ Nobody is there to answer a prompt, so anything that would ask is refused. `run_
 | `npx relay-handoff models [agent=model ...]` | see or change agent models |
 | `npx relay-handoff skills [show\|install\|reject <name>]` | review drafted skills |
 | `npx relay-handoff connect <claude\|codex>` | add relay to that app for all your projects |
-| `npx relay-handoff relay [on\|off] [role=app/model ...]` | see or change which app and model runs each role |
+| `npx relay-handoff relay [on\|off] [role=app/model ...] [app=plan\|key ...]` | see or change which app and model runs each role, and how it is paid for |
 | `npx relay-handoff uninstall [--purge]` | remove it; `--purge` also deletes saved handoffs |
 
 ## Measuring your own use

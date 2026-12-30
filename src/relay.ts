@@ -5,13 +5,13 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { APPS, models, parseOutput, runArgs, start, status, stop, type AppName, type RunOptions } from "./apps.js";
+import { APPS, findKey, keyNames, models, parseOutput, runArgs, start, status, stop, type AppName, type Auth, type RunOptions } from "./apps.js";
 import { ensureStateDir, hashFile, relPath, type Handoff, type SaveInput, type Store } from "./store.js";
 
 export const ROLES = ["research", "planning", "implementation", "testing", "review"] as const;
 export type Role = (typeof ROLES)[number];
 export interface Choice { app: AppName; model: string }
-export interface RelayConfig { orchestration: boolean; roles: Partial<Record<Role, Choice>>; testCommands: string[]; timeoutMinutes: number }
+export interface RelayConfig { orchestration: boolean; roles: Partial<Record<Role, Choice>>; auth: Partial<Record<AppName, Auth>>; testCommands: string[]; timeoutMinutes: number }
 
 // What a Claude Code worker may run in a shell. Codex workers use Codex's own sandbox instead.
 const TEST_COMMANDS = ["npm test", "npm run test", "npm run build", "npm run lint", "pnpm test", "yarn test", "node --test", "npx tsc", "npx vitest run", "npx jest",
@@ -32,16 +32,18 @@ export function loadRelay(root: string): RelayConfig {
   if (existsSync(file(root))) {
     try { c = JSON.parse(readFileSync(file(root), "utf8")); } catch { throw new Error(".handoff/relay.json is not valid JSON"); }
   }
-  return { orchestration: c.orchestration === true, roles: c.roles ?? {}, testCommands: c.testCommands ?? TEST_COMMANDS, timeoutMinutes: c.timeoutMinutes > 0 ? c.timeoutMinutes : 20 };
+  return { orchestration: c.orchestration === true, roles: c.roles ?? {}, auth: c.auth ?? {}, testCommands: c.testCommands ?? TEST_COMMANDS, timeoutMinutes: c.timeoutMinutes > 0 ? c.timeoutMinutes : 20 };
 }
 
-/** Apply `on`, `off` and "role=app/model" words. Everything is checked before anything is written. */
+/** Apply `on`, `off`, "role=app/model" and "app=plan" or "app=key" words. Everything is checked before anything is written. */
 export function setRelay(root: string, words: string[], list: (app: AppName) => string[] = models): RelayConfig {
   const c = loadRelay(root);
   for (const w of words) {
     if (w === "on" || w === "off") { c.orchestration = w === "on"; continue; }
+    const pay = /^([a-z]+)=(plan|key)$/.exec(w);
+    if (pay && APPS.includes(pay[1] as AppName)) { c.auth[pay[1] as AppName] = pay[2] as Auth; continue; }
     const m = /^([a-z]+)=([a-z]+)\/(.+)$/.exec(w);
-    if (!m) throw new Error(`"${w}" is not on, off or role=app/model (for example review=codex/<model>)`);
+    if (!m) throw new Error(`"${w}" is not on, off, role=app/model (for example review=codex/<model>) or app=plan|key (for example claude=key)`);
     const [, role, app, model] = m;
     if (!ROLES.includes(role as Role)) throw new Error(`unknown role "${role}". Roles: ${ROLES.join(", ")}`);
     if (!APPS.includes(app as AppName)) throw new Error(`unknown app "${app}". Apps: ${APPS.join(", ")}`);
@@ -54,10 +56,14 @@ export function setRelay(root: string, words: string[], list: (app: AppName) => 
   if (c.orchestration && missing.length) {
     throw new Error(`choose an app and model for every role first (nothing was changed):\n  relay-handoff relay on ${missing.map((r) => `${r}=<app>/<model>`).join(" ")}`);
   }
+  const unpaid = [...new Set(ROLES.flatMap((r) => c.roles[r]?.app ?? []))].filter((a) => !c.auth[a]);
+  if (c.orchestration && unpaid.length) {
+    throw new Error(`choose how each app is paid for (nothing was changed): add ${unpaid.map((a) => `${a}=plan or ${a}=key`).join(", ")}\n  plan: the account the app is signed in to\n  key: an API key from your environment (${unpaid.map(keyNames).join("; ")}), billed per use`);
+  }
   ensureStateDir(path.dirname(file(root)));
-  const { orchestration, roles, testCommands, timeoutMinutes } = c;
+  const { orchestration, roles, auth, testCommands, timeoutMinutes } = c;
   const tmp = `${file(root)}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify({ orchestration, roles, testCommands, timeoutMinutes }, null, 2) + "\n");
+  writeFileSync(tmp, JSON.stringify({ orchestration, roles, auth, testCommands, timeoutMinutes }, null, 2) + "\n");
   renameSync(tmp, file(root));
   return c;
 }
@@ -67,7 +73,7 @@ export function describeRelay(root: string): string {
   return [`orchestration: ${c.orchestration ? "on" : "off"}`,
     ...ROLES.map((r) => `  ${r.padEnd(15)}${c.roles[r] ? `${c.roles[r].app}/${c.roles[r].model}` : "not chosen"}`),
     "apps:",
-    ...APPS.map(status).map((s) => `  ${s.app.padEnd(15)}${s.note}${s.models.length ? `; models: ${s.models.join(", ")}` : ""}`)].join("\n");
+    ...APPS.map((a) => status(a, c.auth[a])).map((s) => `  ${s.app.padEnd(15)}${s.note}${s.models.length ? `; models: ${s.models.join(", ")}` : ""}`)].join("\n");
 }
 
 const git = (root: string, ...a: string[]) => {
@@ -138,6 +144,14 @@ function settingsFile(root: string): string {
   return f;
 }
 
+function payment(cfg: RelayConfig, app: AppName): Auth {
+  const auth = cfg.auth[app];
+  if (!auth) throw new Error(`the user hasn't chosen how ${app} is paid for: \`npx relay-handoff relay ${app}=plan\` or \`${app}=key\`.`);
+  // Never fall back to the plan: the user chose not to use it.
+  if (auth === "key" && !findKey(app)) throw new Error(`${app} is set to use an API key, but ${keyNames(app)} is not set for the handoff server. See "Plan or API key" in the README.`);
+  return auth;
+}
+
 export interface Job { id: string; role: Role; label: string; started: number; done: boolean; result: string; promise: Promise<void>; child?: ChildProcess }
 
 export class Relay {
@@ -151,6 +165,7 @@ export class Relay {
     if (!cfg.orchestration) throw new Error("orchestration is off: do the work yourself. The user can turn it on with `npx relay-handoff relay on`.");
     const choice = cfg.roles[role];
     if (!choice) throw new Error(`no app is chosen for ${role}. The user sets it with \`npx relay-handoff relay ${role}=<app>/<model>\`.`);
+    const auth = payment(cfg, choice.app);
     // Two writers, or a test or review of a half-made change, would give wrong results.
     const running = [...this.jobs.values()].filter((j) => !j.done);
     const clash = running.find((j) => j.role === "implementation" || role === "implementation");
@@ -162,7 +177,7 @@ export class Relay {
     const prompt = buildPrompt(role, h?.task ?? task, instructions, h, [...st.changed, ...st.missing], role === "review" ? diffText(root) : "",
       choice.app === "claude" && access !== "read" ? cfg.testCommands : []);
     const before = role === "implementation" ? dirty(root) : null;
-    const child = start(choice.app, runArgs(choice.app, { root, model: choice.model, access, web, testCommands: cfg.testCommands, settingsFile: settingsFile(root) }), root);
+    const child = start(choice.app, runArgs(choice.app, { root, model: choice.model, access, web, testCommands: cfg.testCommands, settingsFile: settingsFile(root) }), root, auth);
     const job: Job = { id: randomUUID().slice(0, 8), role, label: `${role} on ${choice.app}/${choice.model}`, started: Date.now(), done: false, result: "", promise: Promise.resolve(), child };
     this.jobs.set(job.id, job);
 

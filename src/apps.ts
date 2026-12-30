@@ -6,6 +6,8 @@ import path from "node:path";
 
 export type AppName = "claude" | "codex";
 export const APPS: AppName[] = ["claude", "codex"];
+/** How runs are paid for: the plan the app is signed in to, or an API key from the environment. */
+export type Auth = "plan" | "key";
 export interface RunOptions { root: string; model: string; access: "read" | "edit" | "test"; web?: boolean; testCommands: string[]; settingsFile: string }
 export interface Outcome { ok: boolean; text: string; tokens: number; refused?: string[] }
 export interface AppStatus { app: AppName; installed: boolean; signedIn: boolean; models: string[]; note: string }
@@ -25,10 +27,19 @@ export function locate(app: AppName, env = process.env): { command: string; pre:
   return null;
 }
 
-/** API keys are removed so a run uses the user's plan, never a key that happens to be set. */
-export function childEnv(env = process.env): NodeJS.ProcessEnv {
+const KEYS: Record<AppName, string[]> = { claude: ["ANTHROPIC_API_KEY"], codex: ["CODEX_API_KEY", "OPENAI_API_KEY"] };
+export const keyNames = (app: AppName) => KEYS[app].join(" or ");
+export const findKey = (app: AppName, env = process.env) => KEYS[app].map((k) => env[k]).find(Boolean);
+
+/**
+ * The user chooses plan or key for each app. With "plan", keys that happen to be set are removed, so they are never billed by surprise.
+ * With "key", an app gets its own key only, never the other company's. Keys are read from the environment and never saved.
+ */
+export function childEnv(app: AppName, auth: Auth, env = process.env): NodeJS.ProcessEnv {
   const out = { ...env, RELAY_WORKER: "1" } as NodeJS.ProcessEnv;
   for (const k of ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CODEX_API_KEY", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_PROJECT_DIR"]) delete out[k];
+  const key = auth === "key" ? findKey(app, env) : undefined;
+  if (key) out[KEYS[app][0]] = key; // `codex exec` reads CODEX_API_KEY
   return out;
 }
 
@@ -36,12 +47,12 @@ const quote = (s: string) => `"${s.replace(/"/g, '\\"')}"`;
 const line = (bin: NonNullable<ReturnType<typeof locate>>, args: string[]): [string, string[]] =>
   bin.shell ? [quote(bin.command), [...bin.pre, ...args].map(quote)] : [bin.command, [...bin.pre, ...args]];
 
-export function start(app: AppName, args: string[], cwd: string): ChildProcess {
+export function start(app: AppName, args: string[], cwd: string, auth: Auth): ChildProcess {
   const bin = locate(app);
   if (!bin) throw new Error(`${app} is not installed or not on PATH`);
   const [command, argv] = line(bin, args);
   // Its own process group on macOS and Linux, so a stop also reaches what it started.
-  return spawn(command, argv, { cwd, env: childEnv(), shell: bin.shell, windowsHide: true, detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"] });
+  return spawn(command, argv, { cwd, env: childEnv(app, auth), shell: bin.shell, windowsHide: true, detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"] });
 }
 
 export function stop(child: ChildProcess): void {
@@ -90,7 +101,7 @@ export function parseOutput(app: AppName, stdout: string): Outcome {
 
 function ask(app: AppName, args: string[]) {
   const [command, argv] = line(locate(app)!, args);
-  return spawnSync(command, argv, { encoding: "utf8", env: childEnv(), shell: locate(app)!.shell, timeout: 20_000, windowsHide: true, maxBuffer: 32e6 });
+  return spawnSync(command, argv, { encoding: "utf8", env: childEnv(app, "plan"), shell: locate(app)!.shell, timeout: 20_000, windowsHide: true, maxBuffer: 32e6 });
 }
 
 // Claude Code has no command that lists models, so these are its aliases. Full claude-... ids work too.
@@ -107,11 +118,15 @@ export function models(app: AppName): string[] {
   }
 }
 
-export function status(app: AppName): AppStatus {
+export function status(app: AppName, auth: Auth = "plan"): AppStatus {
   if (!locate(app)) return { app, installed: false, signedIn: false, models: [], note: "not installed" };
+  if (auth === "key") {
+    const found = !!findKey(app);
+    return { app, installed: true, signedIn: found, models: models(app), note: found ? "ready, API key" : `API key chosen, but ${keyNames(app)} is not set here` };
+  }
   const r = ask(app, app === "claude" ? ["auth", "status"] : ["login", "status"]);
   let signedIn = r.status === 0;
   if (app === "claude") try { signedIn = JSON.parse(r.stdout).loggedIn === true; } catch { signedIn = false; }
   const login = app === "claude" ? "claude auth login" : "codex login";
-  return { app, installed: true, signedIn, models: models(app), note: signedIn ? "ready" : `not signed in: run \`${login}\`` };
+  return { app, installed: true, signedIn, models: models(app), note: signedIn ? "ready, signed-in account" : `not signed in: run \`${login}\`` };
 }

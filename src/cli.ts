@@ -13,7 +13,7 @@ import { describeRelay, setRelay } from "./relay.js";
 import { connect } from "./connect.js";
 import { Skills } from "./skills.js";
 
-const usage = "usage: relay-handoff [serve|init|models] [agent=model ...] | connect <claude|codex> | relay [on|off] [role=app/model ...] | skills [show|install|reject <name>] | stats [--json] | on | off | uninstall [--purge] | demo [--root <project dir>]";
+const usage = "usage: relay-handoff [serve|init|models] [agent=model ...] | connect <claude|codex> | relay [on|off] [role=app/model ...] [app=plan|key ...] | skills [show|install|reject <name>] | stats [--json] | on | off | uninstall [--purge] | demo [--root <project dir>]";
 const { values, positionals } = parseArgs({ options: { root: { type: "string" }, json: { type: "boolean" }, purge: { type: "boolean" }, version: { type: "boolean" } }, allowPositionals: true });
 const cmd = positionals[0] ?? "serve";
 if (values.root) process.env.CLAUDE_PROJECT_DIR = path.resolve(values.root);
