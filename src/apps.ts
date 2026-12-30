@@ -40,7 +40,8 @@ export function childEnv(app: AppName, auth: Auth, env = process.env, home?: str
   for (const k of ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CODEX_API_KEY", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_PROJECT_DIR"]) delete out[k];
   const key = auth === "key" ? findKey(app, env) : undefined;
   if (key) out[KEYS[app][0]] = key; // `codex exec` reads CODEX_API_KEY
-  if (auth === "key") for (const k of ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN"]) delete out[k];
+  // A hosted Claude session hands its own sign-in to child programs through CLAUDE_* settings, and that beats the key.
+  if (auth === "key") for (const k of Object.keys(out)) if ((/^CLAUDE_/.test(k) && k !== "CLAUDE_CODE_GIT_BASH_PATH") || k === "ANTHROPIC_AUTH_TOKEN") delete out[k];
   // A settings folder with no saved login: Claude Code then has only the key. (--bare would also do it, but turns the gates off.)
   if (auth === "key" && app === "claude" && home) out.CLAUDE_CONFIG_DIR = home;
   return out;

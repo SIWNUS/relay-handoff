@@ -135,6 +135,12 @@ test("API key: chosen explicitly, own key only, never saved, no silent fallback"
   assert.doesNotMatch(readFileSync(path.join(dir, ".handoff", "relay.json"), "utf8"), /sk-/);
 });
 
+test("a parent session's sign-in is dropped for key runs only", () => {
+  const env = { ANTHROPIC_API_KEY: "k", CLAUDE_CODE_OAUTH_TOKEN: "t", CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: "1", CLAUDE_CODE_GIT_BASH_PATH: "b", PATH: "p" };
+  assert.deepEqual(childEnv("claude", "key", env, "h"), { ANTHROPIC_API_KEY: "k", CLAUDE_CODE_GIT_BASH_PATH: "b", PATH: "p", RELAY_WORKER: "1", CLAUDE_CONFIG_DIR: "h" });
+  assert.equal(childEnv("claude", "plan", env).CLAUDE_CODE_OAUTH_TOKEN, "t");
+});
+
 test("messy worker output", () => {
   assert.equal(parseReport("/p", "research", "no json here"), null);
   const r = parseReport("/p", "review", 'x {"summary":"s","findings":[{"topic":"bug","text":"t"},{"topic":1}],"changes":[{"file":"a"}],"tests":[{"name":"n","result":"maybe"}],"plan":"p"} y')!;
