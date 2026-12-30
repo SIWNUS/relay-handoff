@@ -162,6 +162,12 @@ export class Store {
     return h;
   }
 
+  /** One record, by id or by the exact task title. */
+  get(ref: string): Handoff | undefined {
+    const all = this.load();
+    return all.find((h) => h.id === ref.trim()) ?? all.find((h) => h.key === taskKey(ref));
+  }
+
   staleness(h: Handoff): Match["stale"] {
     const changed: string[] = [];
     const missing: string[] = [];

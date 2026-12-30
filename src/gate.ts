@@ -24,11 +24,11 @@ const RULES: [string, RegExp][] = [
 // Anything written under .claude/skills/ or .claude/commands/ (the older skill format) is live at once, so it needs the user's approval.
 // These switch off the gates or limits, or override the user's model choices.
 const SKILLS_DIR = /\.claude[\\/]+(?:skills|commands)\b/i;
-const PROTECTED = String.raw`(?:\.claude[\\/]+(?:settings[\w.-]*\.json|hooks|agents)|\.handoff[\\/]+(?:config\.json|limits|edits\.jsonl)|\.mcp\.json)`;
+const PROTECTED = String.raw`(?:\.claude[\\/]+(?:settings[\w.-]*\.json|hooks|agents)|\.handoff[\\/]+(?:config\.json|relay\.json|worker-settings\.json|limits|edits\.jsonl)|\.mcp\.json)`;
 const CONFIG = new RegExp(PROTECTED + String.raw`(?![\w-])`, "i");
 const CONFIG_FILE = new RegExp(String.raw`(?:^|\/)` + PROTECTED + String.raw`(?:\/|$)`, "i");
 // `init` and `models a=b` rewrite those files.
-const CONFIG_CLI = /(?:relay-handoff(?:@[\w.-]+)?|cli\.js)["']?\s+(?:--root[= ](?:"[^"]*"|\S+)\s+)?(?:(?:init|off|on|uninstall)\b|models\b[^;&|\n]*=)/i;
+const CONFIG_CLI = /(?:relay-handoff(?:@[\w.-]+)?|cli\.js)["']?\s+(?:--root[= ](?:"[^"]*"|\S+)\s+)?(?:(?:init|off|on|uninstall|connect)\b|relay\s+[^\s;&|]|models\b[^;&|\n]*=)/i;
 const SHELL_WRITE = [
   at(String.raw`(?:cp|mv|copy|move|ln|mkdir|md|tee|touch|xcopy|robocopy|curl|wget|tar|unzip|node|python3?|New-Item|ni|Copy-Item|cpi|Move-Item|mi|Set-Content|sc|Add-Content|Out-File|Rename-Item|git\s+clone|sed\s+-i)\b`),
   new RegExp(String.raw`>\s*["']?[^\s;&|]*(?:\.claude[\\/]+(?:skills|commands)|` + PROTECTED + ")", "i"),
@@ -56,6 +56,7 @@ export function gateReason(tool: string, input: Record<string, unknown> = {}): s
   }
   if (tool.startsWith("mcp__")) {
     const name = tool.split("__").slice(2).join("__");
+    if (name === "run_implementation") return "plan acceptance (starting implementation)";
     if (/delete|remove|drop|trash/i.test(name)) return "deletion";
     if (/push/i.test(name)) return "push";
     if (/migrat/i.test(name)) return "DB migration";

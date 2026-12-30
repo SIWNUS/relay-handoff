@@ -20,6 +20,37 @@ In our benchmark, on small tasks in a small project, sessions with the tool used
 - **Agents:** research, planning, implementation, testing, review (read-only) and skills. The team lead is your own session.
 - **Skills:** drafts wait in `.handoff/skills/` until you install them.
 
+## Use Claude Code and Codex together (new, not on npm yet)
+
+Work in the app you like and let relay run parts of a task in the other one. For example: you sit in Codex, Claude Opus plans, and a GPT model makes the change. Each role reads the handoff the last one saved, so it doesn't matter which app it ran in.
+
+1. Install [Claude Code](https://code.claude.com) and Codex, and sign in to each one yourself: `claude auth login`, `codex login`.
+2. Add relay to the app you want to work in: `relay-handoff connect codex` or `relay-handoff connect claude`.
+3. In your project, see the apps and models, then choose one for each role and turn it on:
+
+```
+relay-handoff relay
+relay-handoff relay on research=claude/sonnet planning=claude/opus implementation=codex/<model> testing=codex/<model> review=claude/opus
+```
+
+4. Start a new session there. `relay-handoff relay off` turns it off again. The shared memory (`save_handoff`, `find_handoff`) works either way.
+
+To try it from this branch: `npm install && npm run build`, then use `node <this folder>/dist/cli.js` in place of `relay-handoff`.
+
+**How it runs:** relay starts your own installed `claude` or `codex` program in the background. It never sees or stores a login. It removes `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `CODEX_API_KEY` from those runs, so they use your plan and count toward its limits. Settings are in `.handoff/relay.json`.
+
+**What a background role may do**
+
+| role | files | commands |
+|---|---|---|
+| research, planning, review | read only | Codex: read-only sandbox. Claude Code: none |
+| testing | told not to edit | Codex: its workspace sandbox. Claude Code: only `testCommands` from `.handoff/relay.json` |
+| implementation | edits in the project | same as testing |
+
+Nobody is there to answer a prompt, so anything that would ask is refused. `run_implementation` is a separate tool marked as making changes, so the app you work in can ask you first. In Claude Code the gates always ask if you ran `init`. Test commands run your project's own code, and Codex's workspace sandbox can also write to the temp folder.
+
+**Before you rely on it:** check each provider's terms for automated use of your plan. Anthropic [doesn't let other developers](https://code.claude.com/docs/en/legal-and-compliance) offer Claude login or route requests through users' plans, and doesn't say whether starting your own signed-in Claude Code this way is fine.
+
 ## Commands
 
 | command | does |
@@ -29,6 +60,8 @@ In our benchmark, on small tasks in a small project, sessions with the tool used
 | `npx relay-handoff off` / `on` | switch lead rules and limits off or on for new sessions. Gates keep asking |
 | `npx relay-handoff models [agent=model ...]` | see or change agent models |
 | `npx relay-handoff skills [show\|install\|reject <name>]` | review drafted skills |
+| `npx relay-handoff connect <claude\|codex>` | add relay to that app for all your projects |
+| `npx relay-handoff relay [on\|off] [role=app/model ...]` | see or change which app and model runs each role |
 | `npx relay-handoff uninstall [--purge]` | remove it; `--purge` also deletes saved handoffs |
 
 ## Measuring your own use
@@ -55,7 +88,7 @@ New files are listed in `.git/info/exclude`, so they are not committed. If your 
 - The first start downloads the package with `npx`.
 - Tested on Windows 11 with Claude Code 2.1.353 and Node 24. Not yet tested on macOS or Linux.
 
-The handoff server is a normal MCP server, so other MCP clients can use it: `npx -y relay-handoff serve --root <project>`. Everything else is Claude Code only.
+The handoff server is a normal MCP server, so other MCP clients can use it: `npx -y relay-handoff serve --root <project>`. `init`, the gates, limits and `stats` are Claude Code only.
 
 ## Demo
 

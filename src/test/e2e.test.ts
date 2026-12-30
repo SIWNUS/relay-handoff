@@ -19,7 +19,7 @@ test("stdio server: list tools, save, find, stale", async () => {
   }));
   try {
     const tools = (await client.listTools()).tools.map((t) => t.name).sort();
-    assert.deepEqual(tools, ["draft_skill", "find_handoff", "list_skills", "save_handoff"]);
+    assert.deepEqual(tools, ["check_role", "draft_skill", "find_handoff", "list_skills", "relay_status", "run_implementation", "run_role", "save_handoff"]);
 
     const saved = await client.callTool({ name: "save_handoff", arguments: {
       task: "Refresh auth tokens", findings: [{ topic: "cause", text: "expiry not checked" }],

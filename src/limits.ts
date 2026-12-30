@@ -38,7 +38,9 @@ export function startSession(stdin: string, root: string): string {
       appendFileSync(log, JSON.stringify({ session: e.session_id, time: new Date().toISOString(), enabled }) + "\n");
     }
   } catch {} // no usable input: still give the rules
-  return enabled ? LEAD : "";
+  if (!enabled || process.env.RELAY_WORKER) return ""; // a relay worker is not the lead
+  // With orchestration on, the handoff server's own instructions replace these: they name different tools.
+  return readJson(path.join(root, ".handoff", "relay.json"))?.orchestration === true ? "" : LEAD;
 }
 
 export function loadConfig(root: string): Config {

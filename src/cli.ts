@@ -9,9 +9,11 @@ import { collect, report } from "./stats.js";
 import { uninstall } from "./uninstall.js";
 import { askModels, listModels, parsePairs, setModels, unchosen } from "./models.js";
 import { serve } from "./server.js";
+import { describeRelay, setRelay } from "./relay.js";
+import { connect } from "./connect.js";
 import { Skills } from "./skills.js";
 
-const usage = "usage: relay-handoff [serve|init|models] [agent=model ...] | skills [show|install|reject <name>] | stats [--json] | on | off | uninstall [--purge] | demo [--root <project dir>]";
+const usage = "usage: relay-handoff [serve|init|models] [agent=model ...] | connect <claude|codex> | relay [on|off] [role=app/model ...] | skills [show|install|reject <name>] | stats [--json] | on | off | uninstall [--purge] | demo [--root <project dir>]";
 const { values, positionals } = parseArgs({ options: { root: { type: "string" }, json: { type: "boolean" }, purge: { type: "boolean" }, version: { type: "boolean" } }, allowPositionals: true });
 const cmd = positionals[0] ?? "serve";
 if (values.root) process.env.CLAUDE_PROJECT_DIR = path.resolve(values.root);
@@ -36,6 +38,19 @@ if (values.version) {
   }
 } else if (cmd === "uninstall") {
   console.log(uninstall(path.resolve(values.root ?? process.cwd()), values.purge).join("\n") || "nothing to remove");
+} else if (cmd === "relay" || cmd === "connect") {
+  const root = path.resolve(values.root ?? process.cwd());
+  try {
+    if (cmd === "connect") console.log(connect(positionals[1]));
+    else {
+      if (positionals.length > 1) setRelay(root, positionals.slice(1));
+      console.log(describeRelay(root));
+      if (positionals.length > 1) console.log("start a new session for the lead agent to pick this up");
+    }
+  } catch (e) {
+    console.error((e as Error).message);
+    process.exit(1);
+  }
 } else if (cmd === "skills") {
   const skills = new Skills(path.resolve(values.root ?? process.cwd()));
   const [, action, name = ""] = positionals;

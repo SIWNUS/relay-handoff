@@ -8,7 +8,7 @@ import { DEFAULTS } from "./limits.js";
 
 const GATE = "handoff-gate.mjs";
 const LIMITS = "handoff-limits.mjs";
-const GATE_MATCHER = "^(Bash|PowerShell|Monitor|ExitPlanMode|Agent|Edit|Write|NotebookEdit)$|^mcp__.*([Dd]elete|[Rr]emove|[Dd]rop|[Tt]rash|[Pp]ush|[Mm]igrat|[Ss]ql|[Qq]uery|[Ee]xecute)";
+const GATE_MATCHER = "^(Bash|PowerShell|Monitor|ExitPlanMode|Agent|Edit|Write|NotebookEdit)$|^mcp__.*([Dd]elete|[Rr]emove|[Dd]rop|[Tt]rash|[Pp]ush|[Mm]igrat|[Ss]ql|[Qq]uery|[Ee]xecute|run_implementation)";
 const LOG_MATCHER = "Edit|Write|NotebookEdit";
 
 function handler(script: string, mode: string, block = false) {
