@@ -24,7 +24,7 @@ const RULES: [string, RegExp][] = [
 // Anything written under .claude/skills/ or .claude/commands/ (the older skill format) is live at once, so it needs the user's approval.
 // These switch off the gates or limits, or override the user's model choices.
 const SKILLS_DIR = /\.claude[\\/]+(?:skills|commands)\b/i;
-const PROTECTED = String.raw`(?:\.claude[\\/]+(?:settings[\w.-]*\.json|hooks|agents)|\.handoff[\\/]+(?:config\.json|relay\.json|worker-settings\.json|limits|edits\.jsonl)|\.mcp\.json)`;
+const PROTECTED = String.raw`(?:\.claude[\\/]+(?:settings[\w.-]*\.json|hooks|agents)|\.handoff[\\/]+(?:config\.json|relay\.json|worker-settings\.json|claude-key-home|limits|edits\.jsonl)|\.mcp\.json)`;
 const CONFIG = new RegExp(PROTECTED + String.raw`(?![\w-])`, "i");
 const CONFIG_FILE = new RegExp(String.raw`(?:^|\/)` + PROTECTED + String.raw`(?:\/|$)`, "i");
 // `init` and `models a=b` rewrite those files.

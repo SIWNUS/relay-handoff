@@ -177,7 +177,7 @@ export class Relay {
     const prompt = buildPrompt(role, h?.task ?? task, instructions, h, [...st.changed, ...st.missing], role === "review" ? diffText(root) : "",
       choice.app === "claude" && access !== "read" ? cfg.testCommands : []);
     const before = role === "implementation" ? dirty(root) : null;
-    const child = start(choice.app, runArgs(choice.app, { root, model: choice.model, access, web, testCommands: cfg.testCommands, settingsFile: settingsFile(root) }), root, auth);
+    const child = start(choice.app, runArgs(choice.app, { root, model: choice.model, access, web, testCommands: cfg.testCommands, settingsFile: settingsFile(root) }), root, auth, path.join(root, ".handoff", "claude-key-home"));
     const job: Job = { id: randomUUID().slice(0, 8), role, label: `${role} on ${choice.app}/${choice.model}`, started: Date.now(), done: false, result: "", promise: Promise.resolve(), child };
     this.jobs.set(job.id, job);
 

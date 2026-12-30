@@ -27,7 +27,7 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2), prompt = readFileSync(0, "utf8");
 const app = args[0] === "exec" ? "codex" : "claude";
 const role = /You are the (\\w+) worker/.exec(prompt)[1];
-appendFileSync(process.env.FAKE_LOG, JSON.stringify({ app, role, args, prompt, key: process.env.CODEX_API_KEY ?? process.env.OPENAI_API_KEY ?? null, claudeKey: process.env.ANTHROPIC_API_KEY ?? null }) + "\\n");
+appendFileSync(process.env.FAKE_LOG, JSON.stringify({ app, role, args, prompt, key: process.env.CODEX_API_KEY ?? process.env.OPENAI_API_KEY ?? null, claudeKey: process.env.ANTHROPIC_API_KEY ?? null, home: process.env.CLAUDE_CONFIG_DIR ?? null, token: process.env.CLAUDE_CODE_OAUTH_TOKEN ?? null }) + "\\n");
 if (prompt.includes("HANG")) await new Promise((r) => setTimeout(r, 60000));
 if (prompt.includes("SLOW")) await new Promise((r) => setTimeout(r, 400));
 if (role === "implementation") writeFileSync("a.js", "new\\n");
@@ -121,14 +121,17 @@ test("API key: chosen explicitly, own key only, never saved, no silent fallback"
   delete process.env.ANTHROPIC_API_KEY; delete process.env.OPENAI_API_KEY;
   try {
     assert.throws(() => relay.run("research", "t", "i"), /CODEX_API_KEY or OPENAI_API_KEY is not set/);
-    process.env.OPENAI_API_KEY = "sk-open"; process.env.ANTHROPIC_API_KEY = "sk-anth";
+    process.env.OPENAI_API_KEY = "sk-open"; process.env.ANTHROPIC_API_KEY = "sk-anth"; process.env.CLAUDE_CODE_OAUTH_TOKEN = "login";
     for (const role of ["research", "planning"] as const) await relay.wait(relay.run(role, "t", "i").id);
   } finally {
+    delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
     for (const [i, k] of ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"].entries()) { delete process.env[k]; if (saved[i]) process.env[k] = saved[i]; }
   }
   const [codex, claude] = calls().slice(-2);
   assert.deepEqual([codex.key, codex.claudeKey], ["sk-open", null]);
   assert.deepEqual([claude.key, claude.claudeKey], [null, "sk-anth"]);
+  assert.match(claude.home, /claude-key-home$/, "no saved login to fall back to");
+  assert.equal(claude.token, null);
   assert.doesNotMatch(readFileSync(path.join(dir, ".handoff", "relay.json"), "utf8"), /sk-/);
 });
 

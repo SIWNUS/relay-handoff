@@ -42,7 +42,7 @@ To try it from this branch: `npm install && npm run build`, then use `node <this
 **Plan or API key:** you choose for each app, and can change it any time, for example `relay-handoff relay claude=key`.
 
 - `plan` uses the account that app is signed in to. API keys in your environment are ignored, so they are never billed by surprise.
-- `key` uses `ANTHROPIC_API_KEY` for Claude Code, and `CODEX_API_KEY` or `OPENAI_API_KEY` for Codex. You pay per use. Relay reads the key from your environment and never saves it. If the key is missing, the run stops instead of using your plan.
+- `key` uses `ANTHROPIC_API_KEY` for Claude Code, and `CODEX_API_KEY` or `OPENAI_API_KEY` for Codex. You pay per use. Relay reads the key from your environment and never saves it. If the key is missing, the run stops instead of using your plan. Claude Code runs also get an empty settings folder (`.handoff/claude-key-home`), so your saved login and personal Claude settings are not used.
 
 Codex passes only a few environment variables to MCP servers. To use `claude=key` while working in Codex, name the variable (not the key itself) under `[mcp_servers.handoff]` in `~/.codex/config.toml`: `env_vars = ["ANTHROPIC_API_KEY"]`.
 

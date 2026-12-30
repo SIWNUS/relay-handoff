@@ -35,11 +35,14 @@ export const findKey = (app: AppName, env = process.env) => KEYS[app].map((k) =>
  * The user chooses plan or key for each app. With "plan", keys that happen to be set are removed, so they are never billed by surprise.
  * With "key", an app gets its own key only, never the other company's. Keys are read from the environment and never saved.
  */
-export function childEnv(app: AppName, auth: Auth, env = process.env): NodeJS.ProcessEnv {
+export function childEnv(app: AppName, auth: Auth, env = process.env, home?: string): NodeJS.ProcessEnv {
   const out = { ...env, RELAY_WORKER: "1" } as NodeJS.ProcessEnv;
   for (const k of ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CODEX_API_KEY", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_PROJECT_DIR"]) delete out[k];
   const key = auth === "key" ? findKey(app, env) : undefined;
   if (key) out[KEYS[app][0]] = key; // `codex exec` reads CODEX_API_KEY
+  if (auth === "key") for (const k of ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN"]) delete out[k];
+  // A settings folder with no saved login: Claude Code then has only the key. (--bare would also do it, but turns the gates off.)
+  if (auth === "key" && app === "claude" && home) out.CLAUDE_CONFIG_DIR = home;
   return out;
 }
 
@@ -47,12 +50,12 @@ const quote = (s: string) => `"${s.replace(/"/g, '\\"')}"`;
 const line = (bin: NonNullable<ReturnType<typeof locate>>, args: string[]): [string, string[]] =>
   bin.shell ? [quote(bin.command), [...bin.pre, ...args].map(quote)] : [bin.command, [...bin.pre, ...args]];
 
-export function start(app: AppName, args: string[], cwd: string, auth: Auth): ChildProcess {
+export function start(app: AppName, args: string[], cwd: string, auth: Auth, home: string): ChildProcess {
   const bin = locate(app);
   if (!bin) throw new Error(`${app} is not installed or not on PATH`);
   const [command, argv] = line(bin, args);
   // Its own process group on macOS and Linux, so a stop also reaches what it started.
-  return spawn(command, argv, { cwd, env: childEnv(app, auth), shell: bin.shell, windowsHide: true, detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"] });
+  return spawn(command, argv, { cwd, env: childEnv(app, auth, process.env, home), shell: bin.shell, windowsHide: true, detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"] });
 }
 
 export function stop(child: ChildProcess): void {
